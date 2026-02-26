@@ -1,0 +1,126 @@
+---
+title: "wordle"
+format: html
+editor: visual
+editor_options: 
+  chunk_output_type: inline
+---
+
+Loading in data sets:
+
+```{r}
+library(tidyverse)
+f <- "https://raw.githubusercontent.com/difiore/ada-datasets/refs/heads/main/collins-scrabble-words-2019.txt"
+scrabble <- read_csv(f)
+```
+
+```{r}
+d <- "https://raw.githubusercontent.com/difiore/ada-datasets/refs/heads/main/google-10000-english-usa-no-swears.txt"
+google <- read_csv(d)
+```
+
+The code below is creating the function called "load_dictionary" that reads in a file, similar to read.csv or read_csv
+
+```{r}
+load_dictionary <- function(df) {
+  read_csv(df)
+}
+solution_list <- load_dictionary("https://raw.githubusercontent.com/difiore/ada-datasets/refs/heads/main/google-10000-english-usa-no-swears.txt")
+valid_list <- load_dictionary("https://raw.githubusercontent.com/difiore/ada-datasets/refs/heads/main/collins-scrabble-words-2019.txt")
+```
+
+Verifying that the function load_dictionary worked by checking the identity and character of the solution and valid lists with str()
+
+```{r}
+str(solution_list)
+str(valid_list)
+```
+
+Now, we will filter the solution_list so that it only includes words that are in the valid_list. The intersect() function allows us to do this by taking two vectors and returning a tibble that only has the observations that the two vectors have in common, and also removes any duplicates in the process. Now our updated solution list (solution_list.1) has 8336 observations.
+
+```{r}
+solution_list.1 <- intersect(solution_list, valid_list)
+print(solution_list.1)
+```
+
+The code below creates a function called pick_solution that will pick the word to guess for the wordle name.
+
+We limit the choices for the solution word by filtering out any words that are not 5 letters in length. We can do this with the str_length() function.
+
+The most important thing I had to troubleshoot with the code below is that each instruction in my function was calling on the wrong thing (wrong data set; each instruction kept trying to work with the intersected data set above). I fixed it by labeling each instruction (\<-) and then calling on the previous label in each subsequent instruction. Additionally, in the sample function, I had to specify the column "words" from the possible_solutions data set.
+
+```{r}
+pick_solution <- function(df) {
+  possible_solutions <- filter(df, str_length(words) == 5)
+  theword <- sample(x = possible_solutions$words, size = 1, replace = FALSE, prob = NULL)
+  thestring <- str_split(theword, "")
+  return(thestring[[1]])
+}
+s <- pick_solution(solution_list.1)
+s
+```
+
+Function to include inside the play_wordle function to evaluate the guesses:
+
+The biggest thing I had to trouble shoot in this code was that the result of my pick_solution function was a list, not a vector. Professor Di Fiore helped me by adding \[\[1\]\] to the return function above by making the function return the first item in the list (a vector), not the list. I came up with the if else statement inside the if else statement for the evaluate_guess function so that all three scenarios (\*, +, -) could be accounted for in one for loop. Dr. Di Fiore introduced me to the function %in%, which I used so that the code could look for the presence of a letter from the guess word in the entire vector of the solution word.
+
+```{r}
+#| eval: false
+library(dplyr)
+guess <- str_split(toupper(ANSWER), "")[[1]]
+evaluate_guess <- function(guess, s){
+  result <- character(length(s))
+  for(i in 1:length(s)) {
+    result[i] <-
+      ifelse(guess[i] == s[i], "*", ifelse(guess[i] %in% s, "+", "-"))
+  }
+  return(result)
+  }
+evaluate_guess(guess, s)
+```
+
+Play_wordle function:
+
+This function was largely borrowed from the blog post, but with my own evaluate_guess function, variables, and some other changes. Before looking at the blog, my code was on an infinite loop, I think because the limit of the while() function wasn't clear. This is why in the first while() function, I used the number 6 instead of a more general variable because the code wasn't connecting num_guesses = 6.
+
+I will follow up on the function() arguments, because I'm still not sure of how specific I need to be. I think what I have now narrows the game down to 5 letter words and six guesses, so the player couldn't play a wordle game with more guesses, for example.
+
+My code for the play_wordle() function is also different from the blog post because I had already specified for the player's guess to be split into a vector of letters in the evaluate_guess() function above.
+
+I learned a lot from the blog post because it was my first time reading another person's code and interpreting what it meant on my own. I will also be using hash tags to make comments inside of my code chunks for my research to improve readability. I think the biggest challenges for me were determining what functions can be used with which data types (string, vector, list, etc), and using baseR to accommodate these different data types (for example, \[\[ \]\] ).
+
+```{r}
+#| eval: false
+play_wordle <- function(s, word_length = 5, num_guesses=6) {
+
+  print(paste("You have", num_guesses, "to guess a mystery five-letter word. On each attempt, you will be told how close you are to the mystery word. The system will return * if a letter is in the mystery word and in the right position, + if a letter is in the mystery word but not in the right position, or - if a letter is not in the mystery word at all."))
+   
+  guessnumber <- 0
+  lettersleft <- LETTERS
+  while (guessnumber < 6) {
+    print(paste(c("Letters left:", lettersleft), collapse = " "))
+     
+  guessnumber <- guessnumber + 1
+  ANSWER <- readline(paste0("Enter guess ", guessnumber, ": "))
+  while (nchar(ANSWER) != word_length) {
+      ANSWER <- readline(paste0("Guess must have ", word_length, " characters: "))
+    }
+    ANSWER <- toupper(ANSWER)
+    guess <- strsplit(ANSWER, "")[[1]]
+  
+    eval <- evaluate_guess(guess, s)
+     
+    lettersleft <- setdiff(lettersleft, guess)
+     
+    print(paste(strsplit(ANSWER, "")[[1]], collapse = " "))
+    print(paste(eval, collapse = " "))
+    if (all(eval == "*")) {
+      print(paste("YOU WON THE GAME IN", guessnumber, "TRIES!"))
+      return(guessnumber)
+    }
+  }
+  print(paste("You lost. The word was", s, ":("))
+  return(guessnumber)
+}
+play_wordle(s, word_length = 5, num_guesses=6)
+```
